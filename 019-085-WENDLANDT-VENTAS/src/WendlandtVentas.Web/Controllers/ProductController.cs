@@ -54,10 +54,8 @@ namespace WendlandtVentas.Web.Controllers
         [HttpPost]
         public async Task<IActionResult> GetData([FromBody] DataManagerRequest dm, [FromQuery] int classificationId = 1)
         {
-            // Si por alguna razón llega 0, forzamos a 1 (Cerveza)
             if (classificationId == 0) classificationId = 1;
 
-            // Llave de caché dinámica por pestaña
             string cacheKey = $"ProductTableData_Class_{classificationId}";
 
             if (!_memoryCache.TryGetValue(cacheKey, out List<ProductTableModel> cachedData))
@@ -84,27 +82,14 @@ namespace WendlandtVentas.Web.Controllers
                         // --- PAQUETES ---
                         filteredProducts = allProducts.Where(p => p.IsBundle == true);
                     }
-                    else if (classificationId == 5)
-                    {
-                        // 🔥 NUEVA PESTAÑA: VINO
-                        filteredProducts = allProducts.Where(p => p.Distinction == Distinction.Vino && p.IsBundle == false);
-                    }
-                    else if (classificationId == 2)
-                    {
-                        // PESTAÑA WELLEN
-                        filteredProducts = allProducts.Where(p => p.Distinction == Distinction.Wellen && p.IsBundle == false);
-                    }
                     else
                     {
-                        // PESTAÑA CERVEZA (ID 1): Excluimos Wellen, Vino y paquetes
-                        filteredProducts = allProducts.Where(p =>
-                            p.Distinction != Distinction.Wellen &&
-                            p.Distinction != Distinction.Vino &&
-                            p.IsBundle == false);
+                        // 🔥 TODOS LOS PRODUCTOS (Cerveza + Wellen + Vino): Sin paquetes
+                        filteredProducts = allProducts.Where(p => p.IsBundle == false);
                     }
                 }
 
-                // --- LÓGICA DE MAPEO ---
+                // --- LÓGICA DE MAPEO (sin cambios) ---
                 var dataSource = filteredProducts.Select(c =>
                 {
                     var presentations = c.ProductPresentations.Where(p => !p.IsDeleted);
@@ -120,7 +105,7 @@ namespace WendlandtVentas.Web.Controllers
                         InventorySourceName = c.InventorySource?.Name ?? "Inventario Maestro",
                         IsVariant = c.InventorySourceId.HasValue,
 
-                        // --- BARRILES ---
+                        // ... resto de propiedades (sin cambios) ...
                         PriceBarrelPet20 = presentations.FirstOrDefault(c => c.Presentation.Name.Equals("Barril Pet") && c.Presentation.Liters == 20)?.Price.FormatCurrency() ?? string.Empty,
                         PriceUsdBarrelPet20 = presentations.FirstOrDefault(c => c.Presentation.Name.Equals("Barril Pet") && c.Presentation.Liters == 20)?.PriceUsd.FormatCurrency() ?? string.Empty,
                         WeightBarrelPet20 = presentations.FirstOrDefault(c => c.Presentation.Name.Equals("Barril Pet") && c.Presentation.Liters == 20)?.Weight.FormatCommasNullableTwoDecimals() ?? string.Empty,
@@ -133,7 +118,6 @@ namespace WendlandtVentas.Web.Controllers
                         PriceUsdBarrelInox60 = presentations.FirstOrDefault(c => c.Presentation.Name.Equals("Barril Inox") && c.Presentation.Liters == 60)?.PriceUsd.FormatCurrency() ?? string.Empty,
                         WeightBarrelInox60 = presentations.FirstOrDefault(c => c.Presentation.Name.Equals("Barril Inox") && c.Presentation.Liters == 60)?.Weight.FormatCommasNullableTwoDecimals() ?? string.Empty,
 
-                        // --- BOTELLA / LATA / TASTING ---
                         PriceBottle = presentations.FirstOrDefault(c => c.Presentation.Name.Equals("Botella"))?.Price.FormatCurrency() ?? string.Empty,
                         PriceUsdBottle = presentations.FirstOrDefault(c => c.Presentation.Name.Equals("Botella"))?.PriceUsd.FormatCurrency() ?? string.Empty,
                         WeightBottle = presentations.FirstOrDefault(c => c.Presentation.Name.Equals("Botella"))?.Weight.FormatCommasNullableTwoDecimals() ?? string.Empty,
@@ -146,7 +130,6 @@ namespace WendlandtVentas.Web.Controllers
                         TastingUsd = presentations.FirstOrDefault(c => c.Presentation.Name.Equals("Tasting"))?.PriceUsd.FormatCurrency() ?? string.Empty,
                         TastingWeight = presentations.FirstOrDefault(c => c.Presentation.Name.Equals("Tasting"))?.Weight.FormatCommasNullableTwoDecimals() ?? string.Empty,
 
-                        // --- PAQUETES ---
                         PriceBotellaDoce = presentations.FirstOrDefault(c => c.Presentation.Name.Equals("Botella 12-Pack"))?.Price.FormatCurrency() ?? string.Empty,
                         PriceUsdBotellaDoce = presentations.FirstOrDefault(c => c.Presentation.Name.Equals("Botella 12-Pack"))?.PriceUsd.FormatCurrency() ?? string.Empty,
                         WeightBotellaDoce = presentations.FirstOrDefault(c => c.Presentation.Name.Equals("Botella 12-Pack"))?.Weight.FormatCommasNullableTwoDecimals() ?? string.Empty,
@@ -155,19 +138,16 @@ namespace WendlandtVentas.Web.Controllers
                         PriceUsdSmallCanSix = presentations.FirstOrDefault(c => c.Presentation.Name.Equals("Small Can 6-Pack"))?.PriceUsd.FormatCurrency() ?? string.Empty,
                         WeightSmallCanSix = presentations.FirstOrDefault(c => c.Presentation.Name.Equals("Small Can 6-Pack"))?.Weight.FormatCommasNullableTwoDecimals() ?? string.Empty,
 
-                        // 🔥 NUEVO: PROPIEDADES PARA VINO
                         PriceWine = presentations.FirstOrDefault(c => c.Presentation.Name.Equals("Botella Vino"))?.Price.FormatCurrency() ?? string.Empty,
                         PriceUsdWine = presentations.FirstOrDefault(c => c.Presentation.Name.Equals("Botella Vino"))?.PriceUsd.FormatCurrency() ?? string.Empty,
                         WeightWine = presentations.FirstOrDefault(c => c.Presentation.Name.Equals("Botella Vino"))?.Weight.FormatCommasNullableTwoDecimals() ?? string.Empty,
                     };
                 }).ToList();
 
-                // Guardamos en el caché específico
                 _memoryCache.Set(cacheKey, dataSource, TimeSpan.FromMinutes(30));
                 cachedData = dataSource;
             }
 
-            // Filtrar los datos desde el caché
             var dataResult = _sfGridOperations.FilterDataSource(cachedData, dm);
             return dm.RequiresCounts
                 ? new JsonResult(new { result = dataResult.DataResult, dataResult.Count })

@@ -23,6 +23,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
+using WendlandtVentas.Core;
 using WendlandtVentas.Core.Entities;
 using WendlandtVentas.Core.Entities.Enums;
 using WendlandtVentas.Core.Interfaces;
@@ -992,18 +993,17 @@ namespace WendlandtVentas.Web.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> ChangeStatus(OrderStatusViewModel model)
         {
-
+            // ═══════════════════════════════════════════════════
+            // 1. VALIDACIONES (FUERA de la transacción)
+            // ═══════════════════════════════════════════════════
             if (!model.PrecioEspecial)
-            {
                 ModelState.Remove("RealAmount");
-            }
 
             if (!ModelState.IsValid)
                 return Json(AjaxFunctions.GenerateJsonError(string.Join("; ", ModelState.Values
                     .SelectMany(x => x.Errors)
                     .Select(x => x.ErrorMessage))));
 
-            // Validaciones específicas por estado
             if (model.Type == OrderType.Invoice && string.IsNullOrEmpty(model.InvoiceCode) && model.Status == OrderStatus.OnRoute)
                 return Json(AjaxFunctions.GenerateAjaxResponse(ResultStatus.Error, "No se pudo cambiar el estado. El número de factura es requerido."));
 
@@ -1013,14 +1013,16 @@ namespace WendlandtVentas.Web.Controllers
             if (model.Status == OrderStatus.Delivered && string.IsNullOrEmpty(model.DeliveryDay))
                 return Json(AjaxFunctions.GenerateAjaxResponse(ResultStatus.Error, "Seleccione una fecha de entrega."));
 
-            // Nueva validación para RealAmount
             if (model.Status == OrderStatus.OnRoute && model.PrecioEspecial && model.RealAmount <= 0)
                 return Json(AjaxFunctions.GenerateAjaxResponse(ResultStatus.Error, "Debe ingresar un monto real válido cuando activa precio especial"));
 
             if (model.PrecioEspecial && (model.RealAmount == null || model.RealAmount <= 0))
-            {
                 return BadRequest("El monto real es requerido para Pronto Pago.");
-            }
+
+            // ═══════════════════════════════════════════════════
+            // 2. TRANSACCIÓN (solo operaciones de BD)
+            // ═══════════════════════════════════════════════════
+            using var transaction = await _dbContext.Database.BeginTransactionAsync();
 
             try
             {
@@ -1028,45 +1030,16 @@ namespace WendlandtVentas.Web.Controllers
                 var order = await _repository.GetAsync(new OrderExtendedSpecification(model.OrderId));
                 var user = await _userManager.FindByIdAsync(order.UserId);
 
-                // Validación de monto inicial
                 var orderTotal = order.Type == OrderType.Export ? (double)order.SubTotal : (double)order.Total;
                 if (orderTotal < model.InitialAmount)
                     return Json(AjaxFunctions.GenerateAjaxResponse(ResultStatus.Error, "Monto inicial no puede ser mayor que el total del pedido."));
 
-
                 var currentStatusOrder = order.OrderStatus;
-                // Actualizar estado y campos adicionales
+
+                // 2a. Cambiar estado
                 order.ChangeStatus(model.Status, model.Comments ?? "", model.InvoiceCode ?? "");
 
-                // 🚨 Enviar correo si se solicita cancelación
-                if (model.Status == OrderStatus.CancelRequest)
-                {
-
-                    var clientName = order.Client?.Name ?? "Cliente desconocido";
-
-                    var emailBody = $@"
-                    Se ha solicitado la cancelación del pedido #{order.Id} 
-                    del cliente {clientName} 
-                    con fecha {DateTime.Now:dd/MM/yyyy HH:mm}.";
-                    //noreplywendlandt@gmail.com
-                    //Noreply1234!
-                    await _emailSender.SendEmailAsync(
-                        "cobranza@wendlandt.com.mx", // Cambia esto por el correo real que debe recibir la notificación
-                        $"Solicitud de cancelación del pedido #{order.Id}",
-                        emailBody
-                    );
-                }
-
-                // --- MODIFICADO: Validación lógica unificada ---
-                if (model.PrecioEspecial)
-                {
-                    if (model.RealAmount == null || model.RealAmount <= 0)
-                    {
-                        return Json(AjaxFunctions.GenerateAjaxResponse(ResultStatus.Error, "El monto real es requerido cuando se activa precio especial."));
-                    }
-                }
-
-                // Manejo de fecha de entrega
+                // 2b. Manejo de fecha de entrega
                 if (model.Status == OrderStatus.Delivered)
                 {
                     var client = await _repository.GetByIdAsync<Client>(order.ClientId);
@@ -1076,62 +1049,23 @@ namespace WendlandtVentas.Web.Controllers
 
                 await _repository.UpdateAsync(order);
 
-                // --- MANEJO DE INVENTARIO ---
-                var messageDiscountInventory = string.Empty;
-
-                // 🔥 Descontar inventario cuando el estado cambia a "En ruta" (OnRoute)
-                if (!order.InventoryDiscount && model.Status == OrderStatus.OnRoute)
+                // 2c. 🔥 MANEJO UNIFICADO DE INVENTARIO
+                if (order.OrderClassification != 3 && model.Status != OrderStatus.Cancelled)
                 {
-                    foreach (var orderProduct in order.OrderProducts)
+                    var ensureResult = await EnsureInventoryDiscountAsync(order, model.Status, User.Identity.Name);
+
+                    if (!ensureResult.IsSuccess)
                     {
-                        // ✅ Llamar DIRECTAMENTE a UseReservationAsync
-                        // Este método YA distribuye FIFO entre TODOS los apartados activos del cliente
-                        var useResponse = await _clientInventoryReservationService.UseReservationAsync(
-                            order.ClientId,
-                            orderProduct.ProductPresentationId,
-                            orderProduct.Quantity,  // ✅ Cantidad TOTAL del producto
-                            order.Id.ToString());
-
-                        if (useResponse.IsSuccess)
-                        {
-                            _logger.LogInformation($"Apartados usados para producto {orderProduct.ProductPresentationId}");
-                        }
-                        else
-                        {
-                            // No es error crítico, simplemente el cliente no tiene apartado suficiente
-                            _logger.LogWarning($"No se pudo usar apartado: {useResponse.Message}");
-                        }
-                    }
-
-
-                    var products = order.OrderProducts
-                        .Select(c => new ProductPresentationQuantity
-                        {
-                            Id = c.ProductPresentationId,
-                            Quantity = c.Quantity
-                        })
-                        .ToList();
-
-                    // 🔥 Descomponer bundles si es necesario
-                    var expandedProducts = await _inventoryService.DescomponerBundlesAsync(products);
-
-                    var response = await _inventoryService.OrderDiscount(expandedProducts, User.Identity.Name, order.Id);
-
-                    if (response.IsSuccess)
-                    {
-                        order.ToggleInventoryDiscount();
-                        await _repository.UpdateAsync(order);
-                        messageDiscountInventory = response.Message;
-                        _logger.LogInformation($"Inventario descontado para orden {order.Id} al cambiar a En ruta");
-                    }
-                    else
-                    {
+                        await transaction.RollbackAsync();
                         return Json(AjaxFunctions.GenerateAjaxResponse(ResultStatus.Error,
-                            $"No se pudo descontar el inventario: {response.Message}"));
+                            $"No se pudo descontar el inventario: {ensureResult.Message}"));
                     }
+
+                    // 🔥 AGREGAR ESTO: Guardar el flag InventoryDiscount = true
+                    await _repository.UpdateAsync(order);
                 }
 
-                // 🔥 Revertir inventario cuando se cancela (si ya estaba descontado)
+                // 2d. Revertir inventario Y apartados al cancelar
                 if (order.InventoryDiscount && model.Status == OrderStatus.Cancelled)
                 {
                     var products = order.OrderProducts
@@ -1143,22 +1077,77 @@ namespace WendlandtVentas.Web.Controllers
                         .ToList();
 
                     var expandedProducts = await _inventoryService.DescomponerBundlesAsync(products);
+                    var inventoryResponse = await _inventoryService.OrderReturn(
+                        expandedProducts, User.Identity.Name, order.Id);
 
-                    var response = await _inventoryService.OrderReturn(expandedProducts, User.Identity.Name, order.Id);
-
-                    if (response.IsSuccess)
+                    if (!inventoryResponse.IsSuccess)
                     {
-                        order.ToggleInventoryDiscount();
-                        await _repository.UpdateAsync(order);
-                        _logger.LogInformation($"Inventario revertido para orden {order.Id} al cancelar");
-                    }
-                    else
-                    {
+                        await transaction.RollbackAsync();
                         return Json(AjaxFunctions.GenerateAjaxResponse(ResultStatus.Error,
-                            $"No se pudo revertir el inventario: {response.Message}"));
+                            $"No se pudo revertir el inventario: {inventoryResponse.Message}"));
+                    }
+
+                    // Revertir apartados
+                    foreach (var orderProduct in order.OrderProducts)
+                    {
+                        var usedReservations = await _clientInventoryReservationService
+                            .GetUsedReservationsByOrderAsync(order.Id, orderProduct.ProductPresentationId);
+
+                        if (usedReservations != null && usedReservations.Any())
+                        {
+                            foreach (var reservation in usedReservations)
+                            {
+                                reservation.UsedQuantity -= orderProduct.Quantity;
+                                if (reservation.UsedQuantity < 0) reservation.UsedQuantity = 0;
+
+                                if (reservation.Status == "Completed" && reservation.AvailableQuantity > 0)
+                                    reservation.Status = "Active";
+
+                                await _repository.UpdateAsync(reservation);
+                            }
+                        }
+                    }
+
+                    order.ToggleInventoryDiscount();
+                    await _repository.UpdateAsync(order);
+                }
+
+                // 2e. Guardar bitácora DENTRO de la transacción
+                var usuario = await _userManager.FindByNameAsync(User.Identity.Name);
+                var bitacora = new Bitacora(order.Id, usuario.Name, "Cambio status");
+                await _bitacoraRepository.AddAsync(bitacora);
+
+                // ✅ CONFIRMAR TRANSACCIÓN
+                await transaction.CommitAsync();
+
+                // ═══════════════════════════════════════════════════
+                // 3. OPERACIONES EXTERNAS (FUERA de la transacción)
+                // ═══════════════════════════════════════════════════
+
+                // 3a. Correo de cancelación (no crítico, try-catch)
+                if (model.Status == OrderStatus.CancelRequest)
+                {
+                    try
+                    {
+                        var clientName = order.Client?.Name ?? "Cliente desconocido";
+                        var emailBody = $@"
+                Se ha solicitado la cancelación del pedido #{order.Id} 
+                del cliente {clientName} 
+                con fecha {DateTime.Now:dd/MM/yyyy HH:mm}.";
+
+                        await _emailSender.SendEmailAsync(
+                            "cobranza@wendlandt.com.mx",
+                            $"Solicitud de cancelación del pedido #{order.Id}",
+                            emailBody
+                        );
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogError(ex, $"No se pudo enviar correo de cancelación para orden {order.Id}");
                     }
                 }
 
+                // 3b. Tesorería (fuera de la transacción, con compensación si falla)
                 if (model.Status == OrderStatus.Paid || model.Status == OrderStatus.PartialPayment)
                 {
                     var income = new OrdersIncomeDto
@@ -1173,50 +1162,167 @@ namespace WendlandtVentas.Web.Controllers
                     };
 
                     var apiResult = await _treasuryApi.AddIncomeAsync(income);
-                    if (apiResult.IsSuccess)
+
+                    if (!apiResult.IsSuccess)
                     {
-                        // se espera que el valor regresado sea el nuevo estado de la orden
-                        // si es Paid significa que el monto enviado es igual a lo faltante
-                        var isParsed = Enum.TryParse(apiResult.Response, true, out OrderStatus paymentStatus);
-                        if (isParsed)
+                        _logger.LogError($"No se pudo enviar el pago a Tesorería: {apiResult.Response}");
+
+                        // 🔥 COMPENSACIÓN: Revertir el cambio de estado
+                        using var compensationTx = await _dbContext.Database.BeginTransactionAsync();
+                        try
+                        {
+                            order.ChangeStatus(currentStatusOrder, "", "");
+                            await _repository.UpdateAsync(order);
+                            await compensationTx.CommitAsync();
+                        }
+                        catch (Exception ex)
+                        {
+                            await compensationTx.RollbackAsync();
+                            _logger.LogCritical(ex, $"No se pudo compensar orden {order.Id}");
+                        }
+
+                        return Json(AjaxFunctions.GenerateAjaxResponse(ResultStatus.Error,
+                            "Cambio de estado no guardado. No se pudo enviar el pago a Tesorería"));
+                    }
+
+                    // Actualizar estado final según respuesta de Tesorería
+                    var isParsed = Enum.TryParse(apiResult.Response, true, out OrderStatus paymentStatus);
+                    if (isParsed && paymentStatus != order.OrderStatus)
+                    {
+                        using var paymentTx = await _dbContext.Database.BeginTransactionAsync();
+                        try
                         {
                             order.ChangeStatus(paymentStatus, "", "");
                             await _repository.UpdateAsync(order);
+                            await paymentTx.CommitAsync();
                         }
-                        else
+                        catch
                         {
-                            // el monto enviado sobrepasa a lo restante de la orden
-                            return Json(AjaxFunctions.GenerateAjaxResponse(ResultStatus.Error, $"No se pudo enviar el pago a Tesorería: El monto restante es de {apiResult.Response}"));
+                            await paymentTx.RollbackAsync();
+                            throw;
                         }
                     }
-                    else
-                    {
-                        _logger.LogError($"No se pudo enviar el pago a Tesorería: {apiResult.Response}");
-                        order.ChangeStatus(currentStatusOrder, "", "");
-                        await _repository.UpdateAsync(order);
-
-                        return Json(AjaxFunctions.GenerateAjaxResponse(ResultStatus.Error, "Cambio de estado no guardado. No se pudo enviar el pago a Tesorería"));
-                    }
                 }
 
-                // Notificaciones y bitácora
-                var success = await _notificationService.NotifyChangeOrderStateAsync(order.Id, order.OrderStatus, email);
-                if (success)
+                // 3c. Notificación (no crítica, try-catch)
+                try
                 {
-                    var usuario = await _userManager.FindByNameAsync(User.Identity.Name);
-                    var bitacora = new Bitacora(order.Id, usuario.Name, "Cambio status");
-                    await _bitacoraRepository.AddAsync(bitacora);
-                    _cacheService.InvalidateOrderCache();
-                    return Json(AjaxFunctions.GenerateAjaxResponse(ResultStatus.Ok, $"Cambio de estado guardado. Notificación enviada. Inventario actualizado"));
+                    await _notificationService.NotifyChangeOrderStateAsync(order.Id, order.OrderStatus, email);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, $"No se pudo notificar cambio de estado para orden {order.Id}");
                 }
 
-                return Json(AjaxFunctions.GenerateAjaxResponse(ResultStatus.Error, $"Cambio de estado guardado. Notificación no enviada. Inventario actualizado"));
+                _cacheService.InvalidateOrderCache();
+
+                return Json(AjaxFunctions.GenerateAjaxResponse(ResultStatus.Ok,
+                    "Cambio de estado guardado. Inventario actualizado."));
             }
             catch (Exception e)
             {
-                _logger.LogError(e, $"Error en método ChangeStatus: {e.Message}");
-                return Json(AjaxFunctions.GenerateAjaxResponse(ResultStatus.Error, "No se pudo cambiar el estado."));
+                await transaction.RollbackAsync();
+                _logger.LogError(e, $"Error en ChangeStatus: {e.Message}");
+                return Json(AjaxFunctions.GenerateAjaxResponse(ResultStatus.Error,
+                    "No se pudo cambiar el estado."));
             }
+        }
+
+
+        /// <summary>
+        /// Asegura que el inventario esté descontado para el pedido según el nuevo status.
+        /// Idempotente: si ya está descontado, no hace nada.
+        /// </summary>
+        private async Task<Response> EnsureInventoryDiscountAsync(
+            Order order,
+            OrderStatus newStatus,
+            string userName)
+        {
+
+            _logger.LogWarning($"=== DIAGNÓSTICO INVENTARIO ===");
+            _logger.LogWarning($"Orden ID: {order.Id}");
+            _logger.LogWarning($"Status que llega desde el front: {newStatus}");
+            _logger.LogWarning($"¿Ya estaba descontado?: {order.InventoryDiscount}");
+            _logger.LogWarning($"Tipo de orden: {order.Type}");
+            _logger.LogWarning($"Clasificación: {order.OrderClassification}");
+
+
+            // 1. ¿Ya está descontado? No hacer nada
+            if (order.InventoryDiscount)
+            {
+                _logger.LogInformation($"Orden {order.Id} ya tenía inventario descontado");
+                return new Response(true, "Inventario ya descontado");
+            }
+
+            // 2. ¿Es cotización? Nunca descuenta
+            if (order.OrderClassification == 3)
+                return new Response(true, "Cotización no descuenta inventario");
+
+            // 3. ¿El nuevo status requiere descuento?
+            var statusesThatRequireDiscount = new[]
+            {
+                OrderStatus.InProcess,
+                OrderStatus.Faceted,
+                OrderStatus.OnRoute,
+                OrderStatus.ReadyDeliver,
+                OrderStatus.Delivered,
+                OrderStatus.PartialPayment,
+                OrderStatus.Paid
+            };
+
+            if (!statusesThatRequireDiscount.Contains(newStatus))
+            {
+                _logger.LogInformation($"Orden {order.Id} - Status {newStatus} no requiere descuento");
+                return new Response(true, "Status no requiere descuento");
+            }
+
+            // 4. Descontar inventario + consumir apartados
+            _logger.LogInformation($"Descontando inventario - Orden {order.Id}, Status: {newStatus}");
+
+            // 4a. Consumir apartados (si NO es devolución)
+            if (order.Type != OrderType.Return)
+            {
+                foreach (var orderProduct in order.OrderProducts)
+                {
+                    var useResponse = await _clientInventoryReservationService.UseReservationAsync(
+                        order.ClientId,
+                        orderProduct.ProductPresentationId,
+                        orderProduct.Quantity,
+                        order.Id.ToString());
+
+                    if (useResponse.IsSuccess)
+                        _logger.LogInformation($"Apartado usado: {orderProduct.Quantity} uds - Producto {orderProduct.ProductPresentationId}");
+                    else
+                        _logger.LogWarning($"No se usó apartado: {useResponse.Message}");
+                }
+            }
+
+            // 4b. Descontar / reintegrar inventario
+            var products = order.OrderProducts
+                .Select(c => new ProductPresentationQuantity
+                {
+                    Id = c.ProductPresentationId,
+                    Quantity = c.Quantity
+                })
+                .ToList();
+
+            var expandedProducts = await _inventoryService.DescomponerBundlesAsync(products);
+
+            var response = order.Type == OrderType.Return
+                ? await _inventoryService.OrderReturn(expandedProducts, userName, order.Id)
+                : await _inventoryService.OrderDiscount(expandedProducts, userName, order.Id);
+
+            if (!response.IsSuccess)
+            {
+                _logger.LogError($"Error al descontar inventario orden {order.Id}: {response.Message}");
+                return new Response(false, response.Message);
+            }
+
+            // 5. Marcar como descontado
+            order.ToggleInventoryDiscount();
+            _logger.LogInformation($"Inventario descontado correctamente para orden {order.Id}");
+
+            return new Response(true, "Inventario descontado");
         }
 
 

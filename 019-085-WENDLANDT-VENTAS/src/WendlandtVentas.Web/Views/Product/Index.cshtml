@@ -1,7 +1,6 @@
 ﻿@using WendlandtVentas.Core.Entities.Enums
 @{
     ViewData["Title"] = "Productos";
-    // Si no hay id, por defecto es 1 (Cerveza)
     var classificationId = Context.Request.Query["classificationId"].ToString();
     if (string.IsNullOrEmpty(classificationId)) { classificationId = "1"; }
 
@@ -18,22 +17,9 @@
     <li class="nav-item">
         <a class="nav-link @(classificationId == "1" ? "active" : "")"
            href="@Url.Action("Index", new { classificationId = 1 })">
-            <i class="fa fa-beer"></i> Cerveza
+            <i class="fa fa-list"></i> Wendlandt
         </a>
     </li>
-    <li class="nav-item">
-        <a class="nav-link @(classificationId == "2" ? "active" : "")"
-           href="@Url.Action("Index", new { classificationId = 2 })">
-            <i class="fa fa-tint"></i> Wellen
-        </a>
-    </li>
-     <li class="nav-item">
-        <a class="nav-link @(classificationId == "5" ? "active" : "")"
-           href="@Url.Action("Index", new { classificationId = 5 })">
-            <i class="fa fa-wine-bottle"></i> Vino
-        </a>
-    </li>
-    @* --- NUEVA PESTAÑA DE PAQUETES --- *@
     <li class="nav-item">
         <a class="nav-link @(classificationId == "4" ? "active" : "")"
            href="@Url.Action("Index", new { classificationId = 4 })">
@@ -51,7 +37,7 @@
     }
 </ul>
 
-@* El botón Agregar aparecerá para Cerveza, Wellen y Paquetes (ID 1, 2 y 4) *@
+@* El botón Agregar aparece para Todos los productos y Paquetes *@
 @if (classificationId != "3")
 {
     <section class="mt-3">
@@ -78,7 +64,7 @@
             <e-grid-column field="distinction" headerText="Distinción" width="150"></e-grid-column>
             <e-grid-column field="season" headerText="Temporada" width="150"></e-grid-column>
 
-            @* --- Columnas solo para PRODUCTOS NORMALES (Cerveza y Wellen) --- *@
+            @* --- Columnas para productos normales (Cerveza + Wellen + Vino) --- *@
             @if (classificationId != "4")
             {
                 <e-grid-column template="#barrelPet20" headerText="Barril Pet 20L" textAlign="Right" width="220"></e-grid-column>
@@ -86,6 +72,8 @@
                 <e-grid-column template="#barrelInox60" headerText="Barril Inox 60L" textAlign="Right" width="220"></e-grid-column>
                 <e-grid-column template="#bottle" headerText="Botella 0.355L" textAlign="Right" width="220"></e-grid-column>
                 <e-grid-column template="#can" headerText="Lata 0.355L" textAlign="Right" width="220"></e-grid-column>
+                @* 🔥 NUEVO: Columna para vino *@
+                <e-grid-column template="#wine" headerText="Botella Vino" textAlign="Right" width="220"></e-grid-column>
             }
 
             @* --- Columnas solo para PAQUETES --- *@
@@ -93,7 +81,6 @@
             {
                 <e-grid-column template="#botelladocepack" headerText="Precio 12-Pack" textAlign="Right" width="250"></e-grid-column>
                 <e-grid-column template="#smallcansix" headerText="Precio 6-Pack" textAlign="Right" width="250"></e-grid-column>
-                @* Podríamos agregar una columna que diga "Unidades" si lo necesitas *@
             }
 
             <e-grid-column headerText="" width="130" template="#actionButtons" textAlign="Right" disableHtmlEncode="false"></e-grid-column>
@@ -105,14 +92,13 @@
     <div class="modal modal-focus-first" id="addModal" tabindex="-1" role="dialog" aria-labelledby="addModal-label" data-url="@Url.Action("Add")"></div>
     <div class="modal modal-focus-first" id="editModal" tabindex="-1" role="dialog" aria-labelledby="addModal-label" data-url="@Url.Action("Edit")"></div>
 
-    @* Solo Administradores y Almacenistas pueden borrar o restaurar *@
     @if (User.IsInRole("Administrator") || User.IsInRole("Storekeeper"))
     {
         <div class="modal modal-focus-first" id="deleteModal" tabindex="-1" role="dialog" aria-labelledby="addModal-label" data-url="@Url.Action("Delete")"></div>
         <div class="modal modal-focus-first" id="restoreModal" tabindex="-1" role="dialog" aria-labelledby="addModal-label" data-url="@Url.Action("Restore")"></div>
     }
-    
 }
+
 @section Scripts{
     <script id="tasting" type="text/x-template">
         <div>
@@ -132,15 +118,6 @@
             ${/if}
         </div>
     </script>
-    @*<script id="barrelPet30" type="text/x-template">
-            <div>
-                ${if(priceBarrelPet30 != "")}
-                <span>${priceBarrelPet30} MXN &bull; ${priceUsdBarrelPet30} USD &bull; ${weightBarrelPet30} KG</span>
-                ${else}
-                <span class="text-secondary"><b>-</b></span>
-                ${/if}
-            </div>
-        </script>*@
     <script id="barrelInox20" type="text/x-template">
         <div>
             ${if(priceBarrelInox20 != "")}
@@ -150,15 +127,6 @@
             ${/if}
         </div>
     </script>
-    @*<script id="barrelInox30" type="text/x-template">
-            <div>
-                ${if(priceBarrelInox30 != "")}
-                <span>${priceBarrelInox30} MXN &bull; ${priceUsdBarrelInox30} USD &bull; ${weightBarrelInox30} KG</span>
-                ${else}
-                <span class="text-secondary"><b>-</b></span>
-                ${/if}
-            </div>
-        </script>*@
     <script id="barrelInox60" type="text/x-template">
         <div>
             ${if(priceBarrelInox60 != "")}
@@ -186,8 +154,19 @@
             ${/if}
         </div>
     </script>
-    <!--Agregamos el script para obtener los datos del doce pack-->
-     <script id="botelladocepack" type="text/x-template">
+
+    @* 🔥 NUEVO: Template para Vino *@
+    <script id="wine" type="text/x-template">
+        <div>
+            ${if(priceWine != "")}
+            <span>${priceWine} MXN &bull; ${priceUsdWine} USD &bull; ${weightWine} KG</span>
+            ${else}
+            <span class="text-secondary"><b>-</b></span>
+            ${/if}
+        </div>
+    </script>
+
+    <script id="botelladocepack" type="text/x-template">
         <div>
              ${if(priceBotellaDoce !== "undefined" && priceBotellaDoce !== "")}
             <span>${priceBotellaDoce} MXN &bull; ${priceUsdBotellaDoce} USD &bull; ${weightBotellaDoce} KG</span>
@@ -197,7 +176,6 @@
         </div>
     </script>
 
-    <!--Agregamos el script para obtener los datos del small six pack-->
     <script id="smallcansix" type="text/x-template">
         <div>
              ${if(priceSmallCanSix !== "undefined" && priceSmallCanSix !== "")}
@@ -207,10 +185,10 @@
             ${/if}
         </div>
     </script>
-    
+
     <script id="actionButtons" type="text/x-template">
         <div>
-            ${if(isDeleted)} @* Usamos minúscula inicial (camelCase) *@
+            ${if(isDeleted)}
                 @if (User.IsInRole("Administrator") || User.IsInRole("Storekeeper"))
                 {
                         <a href="#restoreModal" data-id="${id}" title="Restaurar" class="tip btn btn-sm btn-success btn-modal-action">
@@ -231,7 +209,6 @@
             ${/if}
         </div>
     </script>
-
 
     <script>
         var $modal = $('#addModal, #editModal');
@@ -264,11 +241,6 @@
             });
         });
 
-        //Se actua en este evento porque ocurren conflictos al traerse información de los modales si se lleno primero un addModal o un editModal en el contrario
-        //$('#addModal').on('hidden.coreui.modal', function () {
-        //    $('#addModal').empty();
-        //});
-
         $('#editModal').on('show.coreui.modal', function () {
             $('.presentation-check').click(function () {
                 var container = $(this).closest('.presentations');
@@ -296,11 +268,6 @@
                 $modal.find(".modal-errors").html("");
             });
         });
-
-        //Se actua en este evento porque ocurren conflictos al traerse información de los modales si se lleno primero un addModal o un editModal en el contrario
-        //$('#editModal').on('hidden.coreui.modal', function () {
-        //    $('#editModal').empty();
-        //});
 
         $modal.on('submit', '#form-product',
             function (e) {
@@ -340,7 +307,6 @@
                             monoloading("hide");
                             if (res.status == 'ok') {
                                 $modal.modal("hide");
-                                //document.getElementsByClassName('datatable')[0].ej2_instances[0].refresh();
                                 window.location.reload();
                                 monotoast(res.body);
                             } else {
@@ -360,15 +326,14 @@
                 $('#Distinction').val(value);
                 if (value == '@Distinction.Season.ToString()') {
                     $('.input-season').removeClass('d-none');
-                }else {
-                $('.input-season').addClass('d-none');
+                } else {
+                    $('.input-season').addClass('d-none');
                 }
             }
         });
     </script>
     <script>
         $(document).ready(function() {
-            // Función para refrescar el grid
             function refreshGrid() {
                 var gridElement = document.getElementById('Grid');
                 if (gridElement && gridElement.ej2_instances && gridElement.ej2_instances[0]) {
@@ -381,10 +346,8 @@
                 }
             }
 
-            // Refrescar el grid cuando la página carga
             setTimeout(refreshGrid, 1000);
 
-            // Cuando cambia la URL (por las pestañas), refrescar el grid
             var lastUrl = window.location.href;
             setInterval(function() {
                 var currentUrl = window.location.href;
@@ -397,13 +360,13 @@
         });
     </script>
     <script>
-                $(document).on('submit', '#form-restore-product', function (e) {
+        $(document).on('submit', '#form-restore-product', function (e) {
             e.preventDefault();
             monoloading("show");
 
             var $form = $(this);
             var url = "@Url.Action("Restore")";
-            var id = $form.find("#Id").val(); // El modal debe tener un hidden input con el Id
+            var id = $form.find("#Id").val();
 
             $.post(url, { id: id }, function (res) {
                 monoloading("hide");
@@ -411,8 +374,6 @@
                     $('#restoreModal').modal("hide");
                     monotoast(res.body);
 
-                    // Esperamos un segundo y recargamos para que el producto
-                    // desaparezca de "Desactivados" y vuelva a su pestaña original
                     setTimeout(function() {
                         window.location.reload();
                     }, 1000);

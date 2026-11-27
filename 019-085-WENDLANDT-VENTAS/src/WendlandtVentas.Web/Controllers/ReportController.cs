@@ -1,4 +1,5 @@
-﻿using Humanizer;
+﻿using ClosedXML.Excel;
+using Humanizer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -9,14 +10,15 @@ using Monobits.SharedKernel.Interfaces;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using WendlandtVentas.Core.Entities;
 using WendlandtVentas.Core.Entities.Enums;
 using WendlandtVentas.Core.Interfaces;
 using WendlandtVentas.Core.Models.OrderViewModels;
-using WendlandtVentas.Web.Models.ReportViewModels;
 using WendlandtVentas.Web.Extensions;
+using WendlandtVentas.Web.Models.ReportViewModels;
 
 namespace WendlandtVentas.Web.Controllers
 {
@@ -137,9 +139,65 @@ namespace WendlandtVentas.Web.Controllers
                 };
             }).ToList();
 
-            pivotDataOrders = pivotDataOrders.OrderBy(d => d.OrderId).ToList();
+            pivotDataOrders = pivotDataOrders
+            .GroupBy(x => x.Channel)
+            .OrderByDescending(g => g.Sum(x => x.Liters))
+            .SelectMany(g => g)
+            .ToList();
 
             return pivotDataOrders;
+        }
+
+
+        [HttpGet]
+        public async Task<IActionResult> ExportarExcel(FilterViewModel filter)
+        {
+            // 1. Reutilizamos tu método existente para obtener los datos
+            var data = await GetDataAsync(filter);
+
+            // 2. 🔥 ORDENAMOS DE MAYOR A MENOR POR LITROS
+            var dataOrdenada = data.OrderByDescending(x => x.Liters).ToList();
+
+            // 3. Creamos el Excel con ClosedXML
+            using (var workbook = new XLWorkbook())
+            {
+                var worksheet = workbook.Worksheets.Add("Reporte Desplazamientos");
+
+                // Encabezados
+                worksheet.Cell(1, 1).Value = "Canal/Ciudad";
+                worksheet.Cell(1, 2).Value = "Mes";
+                worksheet.Cell(1, 3).Value = "Litros";
+
+                // Estilo a los encabezados
+                var headerRange = worksheet.Range("A1:C1");
+                headerRange.Style.Font.Bold = true;
+                headerRange.Style.Fill.BackgroundColor = XLColor.LightGray;
+
+                // Datos
+                int row = 2;
+                foreach (var item in dataOrdenada)
+                {
+                    worksheet.Cell(row, 1).Value = item.Channel; // Si usas ciudad, cambia a item.City
+                    worksheet.Cell(row, 2).Value = item.Month;
+                    worksheet.Cell(row, 3).Value = item.Liters;
+                    row++;
+                }
+
+                // Ajustar tamaño de columnas
+                worksheet.Columns().AdjustToContents();
+
+                // 4. Retornar el archivo
+                using (var stream = new MemoryStream())
+                {
+                    workbook.SaveAs(stream);
+                    var content = stream.ToArray();
+                    return File(
+                        content,
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        $"ReporteDesplazamientos_{DateTime.Now:yyyyMMdd}.xlsx"
+                    );
+                }
+            }
         }
     }
 }

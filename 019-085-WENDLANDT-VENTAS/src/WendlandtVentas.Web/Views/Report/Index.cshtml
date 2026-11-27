@@ -125,21 +125,32 @@
         <ejs-button id="excel" content="Export To Excel" isPrimary="true"></ejs-button>
     </div>
     <ejs-pivotview id="PivotView" height="1500" showGroupingBar="true" showFieldList="true" locale="es-Es" allowDrillThrough="true" allowExcelExport="true">
-        <e-datasourcesettings dataSource="@ViewBag.DataSource" expandAll="true" enableSorting="false" allowLabelFilter="true" allowValueFilter="true">
-            <e-formatsettings>
-                <e-field name="Liters" format="N2"></e-field>
-            </e-formatsettings>
-            <e-rows>
-                <e-field name="City" caption="Ciudad"></e-field>
-            </e-rows>
-            <e-columns>
-                <e-field name="Month" caption="Mes"></e-field>
-            </e-columns>
-            <e-values>
-                <e-field name="Liters" caption="Litros"></e-field>
-            </e-values>
-        </e-datasourcesettings>
-    </ejs-pivotview>
+    <e-datasourcesettings dataSource="@ViewBag.DataSource" expandAll="true" enableSorting="true" allowLabelFilter="true" allowValueFilter="true">
+        <e-formatsettings>
+            <e-field name="Liters" format="N2"></e-field>
+        </e-formatsettings>
+        
+        <e-rows>
+            <e-field name="City" caption="Ciudad"></e-field>
+        </e-rows>
+        
+        <e-columns>
+            <e-field name="Month" caption="Mes"></e-field>
+        </e-columns>
+        
+        <e-values>
+            <e-field name="Liters" caption="Litros"></e-field>
+        </e-values>
+
+        <!-- 🔥 NUEVO: Ordenar las filas (Ciudades) por el total de Litros de mayor a menor 
+        <e-sortsettings name="Liters" axis="Rows" order="Descending"></e-sortsettings>-->
+        <e-sortsettings>
+            <e-field name="Ciudad" order="Descending" sortBy="Value" sortAxis="Row"></e-field>
+             <e-field name="Litros" order="Descending" sortBy="Value" sortAxis="Row"></e-field>
+        </e-sortsettings>
+        
+    </e-datasourcesettings>
+</ejs-pivotview>
 
 </div>
 
@@ -153,6 +164,33 @@
         content: '\e7da';
     }
 </style>
+
+<script>
+    $(document).ready(function () {
+        // Inicialización limpia de Syncfusion PivotView
+        var pivotObj = new ej.pivotview.PivotView({
+            dataSourceSettings: {
+                dataSource: data, // Array enviado desde GetDataAsync
+                
+                // 1. Habilitar ordenamiento dinámico
+                enableSorting: true,
+                
+                // 2. Configuración para ordenar las filas por el Grand Total
+                sortSettings: [
+                    { 
+                        name: 'Ciudad',         // Campo asignado a las FILAS (Rows)
+                        order: 'Descending',    // Mayor a menor
+                        sortBy: 'Value',        // Fuerza a ordenar por los valores sumados
+                        sortAxis: 'Row' 
+                    }
+                ]
+            }
+        });
+
+        // Renderizar en el contenedor HTML
+        pivotObj.appendTo('#PivotView');
+    });
+</script>
 
 <script>
        

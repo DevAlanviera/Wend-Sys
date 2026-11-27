@@ -27,7 +27,7 @@ using WendlandtVentas.Core.Models.PromotionViewModels;
 using WendlandtVentas.Core.Specifications.OrderExtendedSpecifications;
 using WendlandtVentas.Core.Specifications.ProductPresentationSpecifications;
 using WendlandtVentas.Core.Specifications.PromotionSpecifications;
-
+using ChannelEnum = WendlandtVentas.Core.Entities.Enums.Channel;
 
 namespace WendlandtVentas.Core.Services
 {
@@ -43,6 +43,7 @@ namespace WendlandtVentas.Core.Services
         private readonly IExcelReadService _excelReaderService;
         private readonly IBitacoraService _bitacoraService;
         private readonly IClientInventoryReservationService _clientInventoryReservationService;
+
 
         public OrderService(UserManager<ApplicationUser> userManager,
             IAsyncRepository repository, INotificationService notificationService,
@@ -189,76 +190,74 @@ namespace WendlandtVentas.Core.Services
             {
                 await _repository.AddAsync(order);
 
-                /*// 1. Preparamos los productos de la orden normal
+                // ═══════════════════════════════════════════════════
+                // 🔥 MANEJO DE INVENTARIO Y APARTADOS
+                // ═══════════════════════════════════════════════════
                 if (order.OrderClassification != 3)
                 {
-                    // 🔥 NUEVO: Procesar apartados del cliente
-                    // 🔥 NUEVO: Procesar apartados del cliente
-                    var productsForInventory = new List<ProductPresentationQuantity>();
+                    // 1. Determinar si se debe descontar en creación
+                    //    - Devoluciones: SIEMPRE descuentan (afectan inventario)
+                    //    - Canales excluidos: NO descuentan aquí (se hace en ChangeStatus)
+                    //    - Resto de canales: SÍ descuentan aquí
+                    bool isExcludedChannel = client.Channel == ChannelEnum.Distributor
+                      || client.Channel == ChannelEnum.ECommerce
+                      || client.Channel == ChannelEnum.Maquila;
 
-                    foreach (var orderProduct in order.OrderProducts)
+                    bool shouldDiscountNow = order.Type == OrderType.Return  // Devoluciones siempre
+                                          || !isExcludedChannel;             // Canales normales
+
+                    if (shouldDiscountNow)
                     {
-                        // Verificar si el cliente tiene apartado activo para este producto
-                        var reservation = await _clientInventoryReservationService.GetActiveReservationsByClientAndProductAsync(
-                            order.ClientId,
-                            orderProduct.ProductPresentationId);
+                        _logger.LogInformation($"Descontando inventario en creación - Orden {order.Id}, Canal: {client.Channel}, Tipo: {order.Type}");
 
-                        if (reservation != null && reservation.AvailableQuantity > 0)
+                        // 1a. Consumir apartados (solo si NO es devolución)
+                        if (order.Type != OrderType.Return)
                         {
-                            // Cuánto podemos tomar del apartado
-                            var takeFromReservation = Math.Min(orderProduct.Quantity, reservation.AvailableQuantity);
-                            var remaining = orderProduct.Quantity - takeFromReservation;
-
-                            if (takeFromReservation > 0)
+                            foreach (var orderProduct in order.OrderProducts)
                             {
-                                // Usar del apartado
-                                await _clientInventoryReservationService.UseReservationAsync(
+                                var useResponse = await _clientInventoryReservationService.UseReservationAsync(
                                     order.ClientId,
                                     orderProduct.ProductPresentationId,
-                                    takeFromReservation,
+                                    orderProduct.Quantity,
                                     order.Id.ToString());
 
-                                _logger.LogInformation($"Cliente {order.ClientId} usó {takeFromReservation} unidades de su apartado");
+                                if (useResponse.IsSuccess)
+                                    _logger.LogInformation($"Apartado usado: {orderProduct.Quantity} uds - Producto {orderProduct.ProductPresentationId}");
+                                else
+                                    _logger.LogWarning($"No se usó apartado: {useResponse.Message}");
                             }
-
-                            // 🔥 CRUCIAL: Descontar TODA la cantidad del pedido del inventario
-                            productsForInventory.Add(new ProductPresentationQuantity
-                            {
-                                Id = orderProduct.ProductPresentationId,
-                                Quantity = orderProduct.Quantity  // ✅ TODO, no solo remaining
-                            });
                         }
-                        else
-                        {
-                            // No tiene apartado, descontar todo de stock normal
-                            productsForInventory.Add(new ProductPresentationQuantity
+
+                        // 1b. Descontar / reintegrar inventario
+                        var productsForInventory = order.OrderProducts
+                            .Select(op => new ProductPresentationQuantity
                             {
-                                Id = orderProduct.ProductPresentationId,
-                                Quantity = orderProduct.Quantity
-                            });
-                        }
-                    }
+                                Id = op.ProductPresentationId,
+                                Quantity = op.Quantity
+                            })
+                            .ToList();
 
-                    // 🔥 Descomponer bundles para los productos que van a inventario
-                    var expandedProducts = await _inventoryService.DescomponerBundlesAsync(productsForInventory);
+                        var expandedProducts = await _inventoryService.DescomponerBundlesAsync(productsForInventory);
 
-                    if (order.Type == OrderType.Return)
-                    {
-                        var inventarioResponse = await _inventoryService.OrderReturn(expandedProducts, currrentUserEmail, order.Id);
+                        var inventarioResponse = order.Type == OrderType.Return
+                            ? await _inventoryService.OrderReturn(expandedProducts, currrentUserEmail, order.Id)
+                            : await _inventoryService.OrderDiscount(expandedProducts, currrentUserEmail, order.Id);
+
                         if (!inventarioResponse.IsSuccess)
-                            _logger.LogError($"Error al reintegrar stock (Devolución {order.Id}): {inventarioResponse.Message}");
+                        {
+                            _logger.LogError($"Error de inventario (Orden {order.Id}): {inventarioResponse.Message}");
+                            throw new Exception(inventarioResponse.Message);
+                        }
+
+                        // 1c. Marcar como descontado
+                        order.ToggleInventoryDiscount();
+                        await _repository.UpdateAsync(order);
                     }
                     else
                     {
-                        var inventarioResponse = await _inventoryService.OrderDiscount(expandedProducts, currrentUserEmail, order.Id);
-                        if (!inventarioResponse.IsSuccess)
-                        {
-                            _logger.LogError($"Error de inventario (Descuento {order.Id}): {inventarioResponse.Message}");
-                            throw new Exception(inventarioResponse.Message);
-                        }
+                        _logger.LogInformation($"Orden {order.Id} creada SIN descuento - Canal excluido: {client.Channel}. Se descontará en ChangeStatus.");
                     }
-                }*/
-                // --- FIN LÓGICA DE INVENTARIO ---
+                }
 
                 var orderTypeName = "Pedido";
                 if (model.OrderClassification == 3)
