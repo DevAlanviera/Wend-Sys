@@ -36,11 +36,13 @@
             </li>
             if (User.IsInRole("Administrator") || User.IsInRole("AdministratorCommercial") || User.IsInRole("Storekeeper") || User.IsInRole("Billing") || User.IsInRole("BillingAssistant"))
             {
+                
                 <li class="c-sidebar-nav-item @(currentPath.Equals("/product") ? "active" : "")">
                     <a class="c-sidebar-nav-link" asp-controller="Product" asp-action="Index">
                         <i class="c-sidebar-nav-icon far fa-cubes"></i> Productos
                     </a>
                 </li>
+
                 <li class="c-sidebar-nav-item @(currentPath.Equals("/promotion") ? "active" : "")">
                     <a class="c-sidebar-nav-link" asp-controller="Promotion" asp-action="Index">
                         <i class="c-sidebar-nav-icon far fa-gift"></i> Promociones
@@ -105,7 +107,7 @@
                     <i class="c-sidebar-nav-icon far fa-undo"></i> Devoluciones
                 </a>
             </li>
-            if (User.IsInRole("Administrator") || User.IsInRole("AdministratorCommercial") || User.IsInRole("Storekeeper") || User.IsInRole("Billing") || User.IsInRole("BillingAssistant"))
+            if (User.IsInRole("Administrator") || User.IsInRole("SalesManager") || User.IsInRole("AdministratorCommercial") || User.IsInRole("Storekeeper") || User.IsInRole("Billing") || User.IsInRole("BillingAssistant"))
             {
                 <li class="c-sidebar-nav-item @(currentPath.Equals("/inventory") ? "active" : "")">
                     <a class="c-sidebar-nav-link" asp-controller="Inventory" asp-action="Index">
