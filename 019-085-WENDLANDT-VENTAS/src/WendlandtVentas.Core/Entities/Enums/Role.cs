@@ -12,6 +12,7 @@ namespace WendlandtVentas.Core.Entities.Enums
         [Display(Name = "Auxiliar Administrador")] AdministratorAssistant,
         [Display(Name = "Administrador Comercial")] AdministratorCommercial,
         [Display(Name = "Entradas Efectivo")] CashIncomes,
-        [Display(Name = "Repartidor")] Distributor
+        [Display(Name = "Repartidor")] Distributor,
+        [Display(Name = "Manager de Ventas")] SalesManager
     }
 }

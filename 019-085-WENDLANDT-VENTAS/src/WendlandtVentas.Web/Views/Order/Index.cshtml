@@ -147,16 +147,16 @@
               enableAdaptiveUI="true"
               height="auto"
               width="100%" toolbar="@(new List<string>() { "Search", "Print" })">
-        <!-- Configuración del DataManager -->
+      
         <e-data-manager url="@targetUrl" adaptor="UrlAdaptor"></e-data-manager>
 
-        <!-- Configuración de la paginación -->
+       
         <e-grid-pagesettings pageSize="50" pageSizes="@(new[] {"50", "100", "200"})"></e-grid-pagesettings>
 
-        <!-- Configuración de búsqueda -->
+      
         <e-grid-searchsettings fields="@(new[] { "Id", "OrderClassificationCode", "CreateDate", "Type", "RemissionCode", "InvoiceCode", "Total", "Client", "User", "Status", "Comment", "Address" })"></e-grid-searchsettings>
 
-        <!-- Columnas de la tabla -->
+       
         <e-grid-columns>
             <e-grid-column field="id" headerText="Id" width="80" template="#idTemplate"></e-grid-column>
             <e-grid-column field="client" headerText="Cliente" width="200"></e-grid-column>
