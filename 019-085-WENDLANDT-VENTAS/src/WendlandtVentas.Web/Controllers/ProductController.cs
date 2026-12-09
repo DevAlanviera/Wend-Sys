@@ -23,7 +23,6 @@ using WendlandtVentas.Web.Extensions;
 using WendlandtVentas.Web.Libs;
 using WendlandtVentas.Web.Models.ProductViewModels;
 using WendlandtVentas.Web.Models.TableModels;
-using static Org.BouncyCastle.Math.EC.ECCurve;
 
 namespace WendlandtVentas.Web.Controllers
 {

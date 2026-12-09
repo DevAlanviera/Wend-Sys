@@ -55,6 +55,12 @@
     <li class="nav-item" role="presentation">
         <a class="nav-link active" id="SA-tab" data-toggle="tab" href="#sa" role="tab" aria-controls="sa" aria-selected="false">Sin Asignar</a>
     </li>
+    <!-- Clientes Desactivados -->
+    <li class="nav-item" role="presentation">
+        <a class="nav-link text-danger" id="deleted-tab" data-toggle="tab" href="#deleted" role="tab" aria-controls="deleted" aria-selected="false">
+            <i class="fa fa-trash"></i> Desactivados
+        </a>
+    </li>
 
 </ul>
 
@@ -321,6 +327,29 @@
         </div>
     </div>
 
+     <!-- Pestaña Clientes Desactivados -->
+    <div class="tab-pane fade" id="deleted" role="tabpanel" aria-labelledby="deleted-tab">
+        <div class="datatable-container mt-3">
+            <ejs-grid id="DeletedClientsGrid" class="datatable" locale="es-MX" allowPaging="true" allowSorting="true" toolbar="@(new List<string>() { "Search" })">
+                <e-grid-pagesettings pageSize="50" pageSizes="@(new[] {"50", "100", "200"})"></e-grid-pagesettings>
+                <e-data-manager url="@Url.Action("GetDeletedClientsData")" adaptor="UrlAdaptor"></e-data-manager>
+                <e-grid-searchsettings fields="@(new[] { "Name", "Channel", "Classification", "State", "RFC", "City" })"></e-grid-searchsettings>
+                <e-grid-columns>
+                    <e-grid-column field="name" headerText="Nombre" width="300"></e-grid-column>
+                    <e-grid-column field="classification" headerText="Clasificación" width="200" template="#classificationTemplate"></e-grid-column>
+                    <e-grid-column field="channel" headerText="Canal" width="200"></e-grid-column>
+                    <e-grid-column field="state" headerText="Estado" width="200"></e-grid-column>
+                    <e-grid-column field="payType" headerText="Forma de pago" width="200"></e-grid-column>
+                    <e-grid-column field="rfc" headerText="RFC" width="200"></e-grid-column>
+                    <e-grid-column field="city" headerText="Ciudad" width="200"></e-grid-column>
+                    <e-grid-column field="creationDate" headerText="Fecha de alta" width="200"></e-grid-column>
+                    <!-- 🔥 Usamos un template especial para restaurar -->
+                    <e-grid-column headerText="" width="130" template="#deletedActionButtons" textAlign="Right"></e-grid-column>
+                </e-grid-columns>
+            </ejs-grid>
+        </div>
+    </div>
+
 </div>
 <style type="text/css" class="cssStyles">
     .detailtable td {
@@ -360,6 +389,7 @@
     <div class="modal" id="editComments" tabindex="-1" role="dialog" aria-labelledby="addModal-label" data-url="@Url.Action("EditCommentsView")"></div>
     <div class="modal" id="deleteComments" tabindex="-1" role="dialog" aria-labelledby="addModal-label" data-url="@Url.Action("DeleteCommentsView")"></div>
 
+    <div class="modal" id="restoreClientModal" tabindex="-1" role="dialog" aria-labelledby="restoreModal-label" data-url="@Url.Action("RestoreView")"></div>
 
 }
 
@@ -393,6 +423,14 @@
         <div>
             <a href="#editAddress" data-id="${id}" title="Editar" class="tip btn btn-sm btn-light btn-modal-action"><i class="fa fa-fw fa-edit"></i></a>
             <a href="#deleteAddress" data-id="${id}" title="Eliminar" class="tip btn btn-sm btn-light btn-modal-action"><i class="fa fa-fw fa-trash"></i></a>
+        </div>
+    </script>
+     <script id="deletedActionButtons" type="text/x-template">
+        <div>
+            <!-- Botón para Restaurar -->
+            <a href="#restoreClientModal" data-id="${id}" title="Restaurar Cliente" class="tip btn btn-sm btn-success btn-modal-action">
+                <i class="fa fa-fw fa-undo"></i>
+            </a>
         </div>
     </script>
 

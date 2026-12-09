@@ -157,10 +157,12 @@
 
         // --- Datepicker ---
         $(".date-picker").datepicker({
-            autoclose: true,
-            format: "dd/mm/yyyy",
-            theme: "bootstrap4"
-        });
+    autoclose: true,
+    format: "dd/mm/yyyy",
+    theme: "bootstrap4",
+    // 🔥 Esto bloquea todos los días anteriores al primer día del mes actual
+    startDate: new Date(new Date().getFullYear(), new Date().getMonth(), 1) 
+});
     });
 
 

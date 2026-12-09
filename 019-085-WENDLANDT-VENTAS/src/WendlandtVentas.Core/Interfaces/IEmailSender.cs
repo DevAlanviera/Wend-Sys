@@ -13,5 +13,13 @@ namespace WendlandtVentas.Core.Interfaces
     byte[] attachmentBytes = null,
     string attachmentName = null,
     string perfil = "Email");
+
+       /* Task<bool> SendEmailWithAttachmentAsync(
+    string email,
+    string subject,
+    string message,
+    byte[] attachmentBytes,
+    string attachmentName,
+    string perfil = "Email");*/
     }
 }

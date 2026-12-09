@@ -941,7 +941,8 @@ namespace WendlandtVentas.Web.Controllers
             var status = Enum.GetValues(typeof(OrderStatus)).Cast<OrderStatus>().Where(c => !(c == OrderStatus.ReadyDeliver || c == OrderStatus.Faceted)).OrderBy(x => x).AsEnumerable();
             if (User.IsInRole(Role.Sales.ToString()))
             {
-                status = status.Where(c => c != OrderStatus.Paid && c != OrderStatus.Cancelled);
+                // Ventas NO puede marcar "Entregado", solo "Notificado para entrega"
+                status = status.Where(c => c != OrderStatus.Paid && c != OrderStatus.Cancelled && c != OrderStatus.Delivered);
             }
             else if (User.IsInRole(Role.AdministratorAssistant.ToString()) ||
              User.IsInRole(Role.Administrator.ToString()))
@@ -951,7 +952,8 @@ namespace WendlandtVentas.Web.Controllers
             }
             else if (User.IsInRole(Role.Storekeeper.ToString()) || User.IsInRole(Role.Distributor.ToString()))
             {
-                status = status.Where(c => !c.Equals(OrderStatus.Paid) && !c.Equals(OrderStatus.PartialPayment));
+                // Almacén NO puede poner "Notificado", él solo recibe la notificación y marca "Entregado"
+                status = status.Where(c => !c.Equals(OrderStatus.Paid) && !c.Equals(OrderStatus.PartialPayment) && c != OrderStatus.NotificationDelivered);
             }
             else if (User.IsInRole(Role.BillingAssistant.ToString()))
             {
@@ -993,9 +995,6 @@ namespace WendlandtVentas.Web.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> ChangeStatus(OrderStatusViewModel model)
         {
-            // ═══════════════════════════════════════════════════
-            // 1. VALIDACIONES (FUERA de la transacción)
-            // ═══════════════════════════════════════════════════
             if (!model.PrecioEspecial)
                 ModelState.Remove("RealAmount");
 
@@ -1010,8 +1009,23 @@ namespace WendlandtVentas.Web.Controllers
             if (model.Status == OrderStatus.PartialPayment && model.InitialAmount == 0)
                 return Json(AjaxFunctions.GenerateAjaxResponse(ResultStatus.Error, "Monto inicial no puede ser cero."));
 
-            if (model.Status == OrderStatus.Delivered && string.IsNullOrEmpty(model.DeliveryDay))
-                return Json(AjaxFunctions.GenerateAjaxResponse(ResultStatus.Error, "Seleccione una fecha de entrega."));
+            if (model.Status == OrderStatus.Delivered)
+            {
+                if (string.IsNullOrEmpty(model.DeliveryDay))
+                    return Json(AjaxFunctions.GenerateAjaxResponse(ResultStatus.Error, "Seleccione una fecha de entrega."));
+
+                DateTime deliveryDateParsed;
+                if (!DateTime.TryParseExact(model.DeliveryDay, "dd/MM/yyyy", CultureInfo.InvariantCulture, DateTimeStyles.None, out deliveryDateParsed))
+                    return Json(AjaxFunctions.GenerateAjaxResponse(ResultStatus.Error, "Formato de fecha inválido."));
+
+                // Validar que no sea un mes anterior
+                var primerDiaMesActual = new DateTime(DateTime.Now.Year, DateTime.Now.Month, 1);
+                if (deliveryDateParsed < primerDiaMesActual)
+                {
+                    return Json(AjaxFunctions.GenerateAjaxResponse(ResultStatus.Error,
+                        "La fecha de entrega no puede ser de un mes anterior. Por favor, selecciona una fecha del mes actual."));
+                }
+            }
 
             if (model.Status == OrderStatus.OnRoute && model.PrecioEspecial && model.RealAmount <= 0)
                 return Json(AjaxFunctions.GenerateAjaxResponse(ResultStatus.Error, "Debe ingresar un monto real válido cuando activa precio especial"));
@@ -1144,6 +1158,34 @@ namespace WendlandtVentas.Web.Controllers
                     catch (Exception ex)
                     {
                         _logger.LogError(ex, $"No se pudo enviar correo de cancelación para orden {order.Id}");
+                    }
+                }
+
+                if (model.Status == OrderStatus.NotificationDelivered)
+                {
+                    try
+                    {
+                        var clientName = order.Client?.Name ?? "Cliente desconocido";
+                        var emailBody = $@"
+                    <h3>Notificación de Pedido Listo para Entrega</h3>
+                    <p>El vendedor ha marcado el pedido <strong>#{order.Id}</strong> del cliente <strong>{clientName}</strong> como listo para entrega.</p>
+                    <p>Por favor, ingresen al sistema y marquen el pedido como <strong>Entregado</strong></p>
+                    <br/>
+                    <p><small>Este es un mensaje automático de Wendlandt.</small></p>";
+
+                        // 🔥 Cambia este correo por el de tu área de logística/almacén
+                        await _emailSender.SendEmailAsync(
+                            //"logistica@wendlandt.com.mx",
+                            "a.cordova.viera@gmail.com",
+                            $"Pedido #{order.Id} Listo para Entrega - {clientName}",
+                            emailBody
+                        );
+                        _logger.LogInformation($"Correo de notificación de entrega enviado por orden {order.Id}");
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogError(ex, $"No se pudo enviar correo de notificación para orden {order.Id}");
+                        // No lanzamos error para no afectar el cambio de estado exitoso
                     }
                 }
 

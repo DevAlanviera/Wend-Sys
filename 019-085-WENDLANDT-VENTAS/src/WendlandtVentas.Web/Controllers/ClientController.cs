@@ -1,8 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Threading.Tasks;
-using ClosedXML.Excel;
+﻿using ClosedXML.Excel;
 using Humanizer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
@@ -13,6 +9,12 @@ using Microsoft.Extensions.Logging;
 using Monobits.SharedKernel.Interfaces;
 using Syncfusion.EJ2.Base;
 using Syncfusion.EJ2.Linq;
+using Syncfusion.XlsIO.Implementation.Security;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json;
+using System.Threading.Tasks;
 using WendlandtVentas.Core.Entities;
 using WendlandtVentas.Core.Entities.Enums;
 using WendlandtVentas.Core.Interfaces;
@@ -21,7 +23,6 @@ using WendlandtVentas.Infrastructure.Commons;
 using WendlandtVentas.Web.Libs;
 using WendlandtVentas.Web.Models.ClientViewModels;
 using WendlandtVentas.Web.Models.TableModels;
-using System.Text.Json;
 
 namespace WendlandtVentas.Web.Controllers
 {
@@ -540,7 +541,94 @@ namespace WendlandtVentas.Web.Controllers
             }
         }
 
+        [HttpPost]
+        public async Task<IActionResult> GetDeletedClientsData([FromBody] DataManagerRequest dm)
+        {
+            try
+            {
+                if (dm == null)
+                    return BadRequest("DataManagerRequest no puede ser nulo.");
 
+                // 🔥 AQUÍ ESTÁ LA MAGIA: Filtramos por IsDeleted == true
+                var deletedQuery = _repository.GetQueryable(new ClientExtendedSpecification(c => c.IsDeleted == true));
+
+                if (dm.Search != null && dm.Search.Count > 0)
+                {
+                    string searchValue = dm.Search[0].Key.Trim().ToLower();
+                    _logger.LogInformation($"Valor de búsqueda (Desactivados): {searchValue}");
+
+                    deletedQuery = deletedQuery.Where(c =>
+                        c.Name.ToLower().Contains(searchValue) ||
+                        (c.DiscountPercentage != null && c.DiscountPercentage.ToString().Contains(searchValue))
+                    );
+                }
+
+                var totalCount = await deletedQuery.CountAsync();
+
+                var paginatedResults = await deletedQuery
+                    .Skip(dm.Skip)
+                    .Take(dm.Take)
+                    .Select(c => new
+                    {
+                        c.Id,
+                        c.Name,
+                        Classification = c.Classification.HasValue ? c.Classification.Value.Humanize() : "-",
+                        Channel = c.Channel.HasValue ? c.Channel.Value.Humanize() : "-",
+                        State = c.State != null ? c.State.Name : "-",
+                        c.RFC,
+                        c.City,
+                        CreationDate = c.CreatedAt.ToString("dd MMM yyyy"),
+                        PayType = c.PayType.HasValue ? c.PayType.Value.Humanize() : "-",
+                        c.CreditDays,
+                        c.SellerId,
+                        Addresses = c.Addresses.Count,
+                        Contacts = c.Contacts.Count,
+                        Comments = c.Comment.Count(x => !x.IsDeleted)
+                    })
+                    .ToListAsync();
+
+                return dm.RequiresCounts
+                    ? new JsonResult(new { result = paginatedResults, count = totalCount })
+                    : new JsonResult(paginatedResults);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error en GetDeletedClientsData");
+                return StatusCode(500, "Ocurrió un error al procesar la solicitud.");
+            }
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Restore(int id)
+        {
+            try
+            {
+                var client = await _repository.GetByIdAsync<Client>(id);
+
+                if (client == null)
+                    return Json(AjaxFunctions.GenerateJsonError("El cliente no existe"));
+
+                // Restaurar usando el método de BaseEntity
+                client.Delete(false);
+                await _repository.UpdateAsync(client);
+
+                return Json(AjaxFunctions.GenerateAjaxResponse(ResultStatus.Ok, "Cliente restaurado correctamente"));
+            }
+            catch (Exception e)
+            {
+                _logger.LogError(e, $"Error en ClientController --> Restore: " + e.Message);
+                return Json(AjaxFunctions.GenerateAjaxResponse(ResultStatus.Error, "No se pudo restaurar el cliente"));
+            }
+        }
+
+
+        [HttpGet]
+        public IActionResult RestoreView(int id)
+        {
+            // Retornamos la vista parcial con el ID del cliente
+            return PartialView("_RestoreModal", id);
+        }
 
 
         [HttpPost]

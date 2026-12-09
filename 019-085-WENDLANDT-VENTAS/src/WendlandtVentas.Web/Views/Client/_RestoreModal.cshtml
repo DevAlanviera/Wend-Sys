@@ -1,0 +1,17 @@
+﻿@model int
+<div class="modal-dialog" role="document">
+    <form asp-action="Restore" asp-antiforgery="true" class="modal-content forma-ajax--modal" id="form-restore-client">
+        <div class="modal-header">
+            <h5 class="modal-title">Restaurar Cliente</h5>
+            <button type="button" class="close" data-dismiss="modal">&times;</button>
+        </div>
+        <div class="modal-body">
+            <input type="hidden" name="id" value="@Model" />
+            <p>¿Estás seguro de que deseas restaurar este cliente? Volverá a aparecer en su pestaña correspondiente.</p>
+        </div>
+        <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" data-dismiss="modal">Cancelar</button>
+            <button type="submit" class="btn btn-success">Restaurar</button>
+        </div>
+    </form>
+</div>

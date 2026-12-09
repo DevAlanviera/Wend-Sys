@@ -1,5 +1,6 @@
 ﻿using Autofac;
 using AutoMapper;
+using Hangfire;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -14,6 +15,7 @@ using Syncfusion.Licensing;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Net;
 using System.Text;
 using WendlandtVentas.Core;
 using WendlandtVentas.Core.Entities;
@@ -22,10 +24,9 @@ using WendlandtVentas.Core.Models;
 using WendlandtVentas.Core.Services;
 using WendlandtVentas.Infrastructure.Data;
 using WendlandtVentas.Infrastructure.Identity;
-using WendlandtVentas.Infrastructure.Services;
 using WendlandtVentas.Infrastructure.Repositories;
+using WendlandtVentas.Infrastructure.Services;
 using WendlandtVentas.Web.Libs; 
-using Hangfire;
 
 namespace WendlandtVentas.Web
 {
@@ -86,6 +87,8 @@ namespace WendlandtVentas.Web
         // For more information on how to configure your application, visit https://go.microsoft.com/fwlink/?LinkID=398940
         public void ConfigureServices(IServiceCollection services)
         {
+
+            ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
             services.AddControllersWithViews();
             services.AddRazorPages().AddRazorRuntimeCompilation();
 
@@ -121,6 +124,7 @@ namespace WendlandtVentas.Web
             services.AddTransient<ITreasuryApi, TreasuryApi>();
             services.AddScoped<IProductPresentationRepository, ProductPresentationRepository>();
             services.AddScoped<IClientInventoryReservationService, ClientInventoryReservationService>();
+            services.AddScoped<IReportService, ReportService>();
 
             SyncfusionLicenseProvider.RegisterLicense(
                 "MzM1MTk0QDMxMzgyZTMzMmUzMGo4MzR5cUI3Mit5cnlzamROck1RL0dEQXFobGNNY1BMNndPTC9hbHoxL3c9;MzM1MTk1QDMxMzgyZTMzMmUzMEcrS2Z4T2FtcGtzY25FQngvd3ZEMFdUT3o1QmxlbTZqOEdZMXZ2OG9sa0U9;MzM1MTk2QDMxMzgyZTMzMmUzMExsellHQ3VEMTFNTmVtdE5xTkk1c1M3ZFgvLyt3eFY4anpkMEVXTVdLbFk9;MzM1MTk3QDMxMzgyZTMzMmUzMFkrSDZDSDlrSjhlajZ4YXc4anNVVWIvNGt0bkdVS2w4U1hoWm4yTkJkczA9;MzM1MTk4QDMxMzgyZTMzMmUzMEZMd3U5cWZjSTh5emNiRDhBc3BqVmZiQlNUSjRZYk9nUXd1OUk3c001dFE9");
@@ -269,7 +273,7 @@ namespace WendlandtVentas.Web
             });
 
             // Esto activa el panel de control
-            /*app.UseHangfireDashboard();
+            app.UseHangfireDashboard();
 
             // Lunes a viernes a las 9:00 AM
             recurringJobManager.AddOrUpdate<IInventoryService>(
@@ -277,7 +281,23 @@ namespace WendlandtVentas.Web
                 service => service.ProcesarYEnviarReporteMatutinoAsync(),
                 "0 9 * * 1,2,3,4,5",  // 🔥 0 minutos, hora 9, cualquier día, lunes a viernes
                 new RecurringJobOptions { TimeZone = TimeZoneInfo.Local }
-            );*/
+            );
+
+            // ... tus otras configuraciones de Hangfire ...
+
+            recurringJobManager.AddOrUpdate<IReportService>(
+                "Reporte-Clientes-Inactivos-90Dias",
+                service => service.ProcesarYEnviarReporteClientesInactivosAsync("a.cordova.viera@gmail.com"),
+                "0 8 * * 1", // 🔥 Expresión Cron: Min 0, Hora 8, Todos los meses, Día de la semana 1 (Lunes)
+                new RecurringJobOptions { TimeZone = TimeZoneInfo.Local }
+            );
+
+           /* recurringJobManager.AddOrUpdate<IReportService>(
+            "Reporte-Clientes-Inactivos-90Dias",
+            service => service.ProcesarYEnviarReporteClientesInactivosAsync("a.cordova.viera@gmail.com"),
+            "*/// 🔥 Se ejecutará cada minuto 
+            /*new RecurringJobOptions { TimeZone = TimeZoneInfo.Local }*/
+
 
         }
 

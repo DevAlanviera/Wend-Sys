@@ -22,5 +22,7 @@
 
         //Trabajando con las medidas de litros por pedido
         public double LitersPresentation { get; set; }
+
+        public string Seller { get; set; }
     }
 }

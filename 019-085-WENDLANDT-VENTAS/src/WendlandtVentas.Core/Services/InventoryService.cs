@@ -409,8 +409,8 @@ namespace WendlandtVentas.Core.Services
             // Enviamos a un correo configurado (ej. almacen@wendlandt.com)
             var destinatarios = new[]
             {
-                "raul.medina@wendlandt.com.mx",
-                "francisco.hernandez@wendlandt.com.mx",
+               // "raul.medina@wendlandt.com.mx",
+                //"francisco.hernandez@wendlandt.com.mx",
                 "nestor.camacho@wendlandt.com.mx",
                 "eugenio@wendlandt.com.mx",
                 "diana@wendlandt.com.mx",
@@ -502,7 +502,7 @@ namespace WendlandtVentas.Core.Services
                 string fechaStr = DateTime.Now.ToString("dd/MM/yyyy");
                 var destinatarios = new[]
                 {
-                    "raul.medina@wendlandt.com.mx",
+                    
                     "brewpub@wendlandt.com.mx",
                     "tastingroommexicali@wendlandt.com.mx",
                     "tastingroomsauzal@wendlandt.com.mx",
@@ -525,7 +525,8 @@ namespace WendlandtVentas.Core.Services
                     "capital.humano@wendlandt.com.mx",
                     "gamaliel.alvarez@wendlandt.com.mx",
                     "ventas.mexicali@wendlandt.com.mx",
-                    "ventas.ensenada@wendlandt.com.mx"
+                    "ventas.ensenada@wendlandt.com.mx",
+                   "a.cordova.viera@gmail.com"
                 };
 
                 string asunto = $"📦 Reporte de Inventario Físico - {fechaStr}";

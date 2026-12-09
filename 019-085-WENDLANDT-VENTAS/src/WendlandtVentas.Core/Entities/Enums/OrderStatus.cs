@@ -14,5 +14,6 @@ namespace WendlandtVentas.Core.Entities.Enums
         [Display(Name = "Pago parcial")] PartialPayment, //7
         [Display(Name = "Pagado")] Paid, //8
         [Display(Name = "Notificado de cancelación")] CancelRequest, //9
+        [Display(Name = "Notificado para Entrega")] NotificationDelivered, // 10
     }
 }

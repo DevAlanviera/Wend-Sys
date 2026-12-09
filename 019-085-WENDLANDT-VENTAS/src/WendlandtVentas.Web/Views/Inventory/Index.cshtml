@@ -4,11 +4,14 @@
     ViewData["Title"] = "Inventario";
     var targetUrl = $"{Url.Action("GetData")}?{nameof(Model.ProductId)}={Model.ProductId}&{nameof(Model.PresentationId)}={Model.PresentationId}";
 
-    // Verificamos el rol directamente en C#
+    // Verificamos roles directamente en C#
     bool isAdmin = User.IsInRole("Administrator");
+    bool isSalesManager = User.IsInRole("salesmanager");
 
     // Decidimos qué ID de template usar
-    string actionTemplate = isAdmin ? "#adminActionButtons" : "#userActionButtons";
+    string actionTemplate = isAdmin ? "#adminActionButtons" : 
+                            isSalesManager ? "#salesManagerActionButtons" : 
+                            "#userActionButtons";
 }
 <h4>
     @ViewData["Title"]
@@ -47,7 +50,7 @@
 
             <div class="col-3 pt-3">
                 <button type="submit" class="btn btn-primary mt-3">Buscar</button>
-                    @* Botón de Descargar *@
+                @* Botón de Descargar *@
                 <a asp-action="DescargarReportePlantilla"
                    class="btn btn-success mt-3"
                    title="Descargar Inventario">
@@ -83,7 +86,7 @@
         <e-grid-searchsettings fields="@(new[] { "Name", "Presentation" })"></e-grid-searchsettings>
         <e-grid-groupsettings showGroupedColumn="false" showDropArea="false" columns="@(new string[] {"name"})"></e-grid-groupsettings>
         <e-grid-columns>
-            <e-grid-column field="SortPriority" visible="false"></e-grid-column>Y
+            <e-grid-column field="SortPriority" visible="false"></e-grid-column>
 
             <e-grid-column field="name" headerText="Nombre" width="300"></e-grid-column>
             <e-grid-column field="presentation" headerText="Presentación" width="200"></e-grid-column>
@@ -113,24 +116,24 @@
 @section Scripts{
     <script>
         $(document).on('click', '.btn-create-reservation', function(e) {
-    e.preventDefault();
-    e.stopPropagation();
-    
-    var productId = $(this).data('product-id');
-    var $modal = $('#reservationModal');
-    var url = '@Url.Action("CreateReservation", "Inventory")';  // /Inventory/CreateReservation
-    
-    console.log("Abriendo apartado - ProductId:", productId);
-    console.log("URL:", url + "?id=" + productId);
-    
-    $.get(url, { id: productId }, function(data) {
-        $modal.html(data);
-        $modal.modal('show');
-    }).fail(function(xhr) {
-        console.error("Error:", xhr.status, xhr.statusText);
-        alert('Error al cargar el formulario de apartado. Código: ' + xhr.status);
-    });
-});
+            e.preventDefault();
+            e.stopPropagation();
+            
+            var productId = $(this).data('product-id');
+            var $modal = $('#reservationModal');
+            var url = '@Url.Action("CreateReservation", "Inventory")';  // /Inventory/CreateReservation
+            
+            console.log("Abriendo apartado - ProductId:", productId);
+            console.log("URL:", url + "?id=" + productId);
+            
+            $.get(url, { id: productId }, function(data) {
+                $modal.html(data);
+                $modal.modal('show');
+            }).fail(function(xhr) {
+                console.error("Error:", xhr.status, xhr.statusText);
+                alert('Error al cargar el formulario de apartado. Código: ' + xhr.status);
+            });
+        });
     </script>
     <script>
         // Funciones auxiliares
@@ -144,43 +147,37 @@
         }
 
         // Función corregida para cargar reservaciones (con botón de Editar)
-function loadReservations(productId, rowData) {
-    var tbody = $('#reservationsBody_' + productId);
-    if (tbody.length) {
-        if (rowData && rowData.reservations && rowData.reservations.length > 0) {
-            var html = '';
-            for (var i = 0; i < rowData.reservations.length; i++) {
-                var r = rowData.reservations[i];
-                html += '<tr>' +
-                    '<td>' + (r.clientName || 'Cliente') + '</td>' +
-                    '<td>' + r.reservedQuantity + '</td>' +
-                    '<td>' + r.usedQuantity + '</td>' +
-                    '<td><strong class="text-primary">' + r.availableQuantity + '</strong></td>' +
-                    '<td>' + (r.expirationDate || 'N/A') + '</td>' +
-                    '<td><span class="badge ' + (r.statusColor || 'badge-success') + '">' + (r.statusText || 'Activo') + '</span></td>' +
-                    // Dentro de loadReservations, donde construyes el HTML, reemplaza el <td> de acciones por este:
-
-                    '<td class="text-right">' +
-                    // 🔥 NUEVO BOTÓN DE EDITAR: Clase y data-attributes específicos 🔥
-                    '<button type="button" data-reservation-id="' + r.id + '" title="Editar apartado" class="tip btn btn-sm btn-outline-primary btn-edit-reservation-modal">' +
-                    '<i class="fa fa-fw fa-edit"></i>' +
-                    '</button> ' +
-                    // BOTÓN DE CANCELAR
-                    // BOTÓN DE CANCELAR (Ahora usa el modal compartido)
-                    '<a href="#deleteModal" data-id="' + r.id + '" title="Cancelar apartado" class="tip btn btn-sm btn-outline-danger btn-modal-action">' +
-                    '<i class="fa fa-fw fa-trash"></i>' +
-                    '</a>' +
-                    '</td>' +
-                    '</tr>';
+        function loadReservations(productId, rowData) {
+            var tbody = $('#reservationsBody_' + productId);
+            if (tbody.length) {
+                if (rowData && rowData.reservations && rowData.reservations.length > 0) {
+                    var html = '';
+                    for (var i = 0; i < rowData.reservations.length; i++) {
+                        var r = rowData.reservations[i];
+                        html += '<tr>' +
+                            '<td>' + (r.clientName || 'Cliente') + '</td>' +
+                            '<td>' + r.reservedQuantity + '</td>' +
+                            '<td>' + r.usedQuantity + '</td>' +
+                            '<td><strong class="text-primary">' + r.availableQuantity + '</strong></td>' +
+                            '<td>' + (r.expirationDate || 'N/A') + '</td>' +
+                            '<td><span class="badge ' + (r.statusColor || 'badge-success') + '">' + (r.statusText || 'Activo') + '</span></td>' +
+                            '<td class="text-right">' +
+                            '<button type="button" data-reservation-id="' + r.id + '" title="Editar apartado" class="tip btn btn-sm btn-outline-primary btn-edit-reservation-modal">' +
+                            '<i class="fa fa-fw fa-edit"></i>' +
+                            '</button> ' +
+                            '<a href="#deleteModal" data-id="' + r.id + '" title="Cancelar apartado" class="tip btn btn-sm btn-outline-danger btn-modal-action">' +
+                            '<i class="fa fa-fw fa-trash"></i>' +
+                            '</a>' +
+                            '</td>' +
+                            '</tr>';
+                    }
+                    tbody.html(html);
+                } else {
+                    tbody.html('<tr><td colspan="7" class="text-center text-muted">No hay apartados activos para este producto</td></tr>');
+                }
             }
-            tbody.html(html);
-        } else {
-            tbody.html('<tr><td colspan="7" class="text-center text-muted">No hay apartados activos para este producto</td></tr>');
         }
-    }
-}
 
-        
         function onDataBound(args) {
             var gridData = this.getCurrentViewRecords();
             gridData.forEach(function(row) {
@@ -188,63 +185,64 @@ function loadReservations(productId, rowData) {
         }
     </script>
 
-<script>
-    $(document).ready(function() {
-        // Manejador para el botón de modal apartado
-        $(document).on('click', '.btn-reservation-modal', function(e) {
-            e.preventDefault();
-            e.stopPropagation();
-            
-            var productPresentationId = $(this).data('product-presentation-id');
-            var $modal = $('#reservationModal');
-            var url = $modal.data('url');
-            
-            if (!productPresentationId) {
-                console.error('No se encontró product-presentation-id');
-                return;
-            }
-            
-            $.get(url, { productPresentationId: productPresentationId }, function(data) {
-                $modal.html(data);
-                $modal.modal('show');
-            }).fail(function(error) {
-                alert('Error al cargar el formulario de apartado');
+    <script>
+        $(document).ready(function() {
+            // Manejador para el botón de modal apartado
+            $(document).on('click', '.btn-reservation-modal', function(e) {
+                e.preventDefault();
+                e.stopPropagation();
+                
+                var productPresentationId = $(this).data('product-presentation-id');
+                var $modal = $('#reservationModal');
+                var url = $modal.data('url');
+                
+                if (!productPresentationId) {
+                    console.error('No se encontró product-presentation-id');
+                    return;
+                }
+                
+                $.get(url, { productPresentationId: productPresentationId }, function(data) {
+                    $modal.html(data);
+                    $modal.modal('show');
+                }).fail(function(error) {
+                    alert('Error al cargar el formulario de apartado');
+                });
             });
-        });
 
-        // Manejador genérico de botones modales
-        $(document).on('click', '.btn-modal-action', function (e) {
-            e.preventDefault(); 
-            e.stopPropagation();  
-            
-            var $btn = $(this);
-            var modalId = $btn.attr('href');
-            var baseUrl = $(modalId).data('url');
+            // Manejador genérico de botones modales
+            $(document).on('click', '.btn-modal-action', function (e) {
+                e.preventDefault(); 
+                e.stopPropagation();  
+                
+                var $btn = $(this);
+                var modalId = $btn.attr('href');
+                var baseUrl = $(modalId).data('url');
 
-            var id = $btn.attr('data-id');
-            var bId = $btn.attr('data-batch-id'); 
+                var id = $btn.attr('data-id');
+                var bId = $btn.attr('data-batch-id'); 
 
-            console.log("DEBUG: Enviando ID:", id, "BatchId:", bId);
+                console.log("DEBUG: Enviando ID:", id, "BatchId:", bId);
 
-            var urlConParametros = baseUrl + "?id=" + id;
+                var urlConParametros = baseUrl + "?id=" + id;
 
-            if (bId && bId !== "undefined" && bId !== "") {
-                urlConParametros += "&batchId=" + bId;
-            }
+                if (bId && bId !== "undefined" && bId !== "") {
+                    urlConParametros += "&batchId=" + bId;
+                }
 
-            $(modalId).load(urlConParametros, function () {
-                $(modalId).modal('show');
-                setTimeout(function() {
-                    $btn.data('processing', false);
-                }, 500);
+                $(modalId).load(urlConParametros, function () {
+                    $(modalId).modal('show');
+                    setTimeout(function() {
+                        $btn.data('processing', false);
+                    }, 500);
+                });
             });
-        });
-    }); 
-    // 🔥 Manejador específico para botones de entrada DENTRO del detalle del lote
+        }); 
+
+        // Manejador específico para botones de entrada DENTRO del detalle del lote
         $(document).on('click', '.btn-in-batch', function(e) {
             e.preventDefault();
             e.stopPropagation();
-            e.stopImmediatePropagation();  // 🔥 Detiene otros manejadores
+            e.stopImmediatePropagation();
     
             var $btn = $(this);
             var productId = $btn.data('product-id');
@@ -269,9 +267,9 @@ function loadReservations(productId, rowData) {
     
             return false;
         });
-</script>
+    </script>
     <script>
-                           $(document).ready(function () {
+        $(document).ready(function () {
             // Usamos 'off' antes de 'on' para no duplicar el evento
             $(document).off('submit', '.forma-ajax--modal').on('submit', '.forma-ajax--modal', function (e) {
                 e.preventDefault(); 
@@ -291,10 +289,7 @@ function loadReservations(productId, rowData) {
                         if (response.status === "ok") {
                             $modal.modal('hide');
 
-                          
-
-                            // 3. REFRESCAR EL GRID DE SYNCFUSION
-                            // 'Grid' debe ser el ID que le pusiste a tu <ejs-grid>
+                            // REFRESCAR EL GRID DE SYNCFUSION
                             var gridObj = document.getElementById("Grid").ej2_instances[0];
                             if (gridObj) {
                                 gridObj.refresh();
@@ -326,7 +321,6 @@ function loadReservations(productId, rowData) {
                     return;
                 }
                 
-                // 🔥 Aquí enviamos explícitamente reservationId para que C# no se caiga 🔥
                 $.get(url, { reservationId: reservationId }, function(data) {
                     $modal.html(data);
                     $modal.modal('show');
@@ -343,7 +337,6 @@ function loadReservations(productId, rowData) {
                     var rowData = args.data;
                     if (rowData && rowData.id) {
                         setTimeout(function() {
-                            // Pasamos args.data completo en lugar de recalcular el índice, es mucho más seguro.
                             loadReservations(rowData.id, rowData);
                         }, 50);
                     }
@@ -352,15 +345,23 @@ function loadReservations(productId, rowData) {
         });
     </script>
 
-    <!-- TUS TEMPLATES ORIGINALES (Mantenidos intactos) -->
+    <!-- TEMPLATES DE ACCIONES -->
     <script id="adminActionButtons" type="text/x-template">
         <div>
             <a href="#inModal" data-id="${id}" title="Agregar entrada" class="tip btn btn-sm btn-light mr-2 btn-modal-action"><i class="fa fa-fw fa-inbox-in text-success"></i></a>
             <a href="#outModal" data-id="${id}" title="Agregar salida" class="tip btn btn-sm btn-light mr-2 btn-modal-action"><i class="fa fa-fw fa-inbox-out text-danger"></i></a>
             <a href="#adjustmentModal" data-id="${id}" title="Realizar ajuste" class="tip btn btn-sm btn-light mr-2 btn-modal-action"><i class="fa fa-fw fa-pen"></i></a>
-           <button type="button" data-product-id="${id}" class="tip btn btn-sm btn-light mr-2 btn-create-reservation">
-            <i class="fa fa-fw fa-tag text-info"></i>
-        </button>
+            <button type="button" data-product-id="${id}" class="tip btn btn-sm btn-light mr-2 btn-create-reservation">
+                <i class="fa fa-fw fa-tag text-info"></i>
+            </button>
+        </div>
+    </script>
+
+    <script id="salesManagerActionButtons" type="text/x-template">
+        <div>
+            <button type="button" data-product-id="${id}" title="Crear apartado" class="tip btn btn-sm btn-light mr-2 btn-create-reservation">
+                <i class="fa fa-fw fa-tag text-info"></i>
+            </button>
         </div>
     </script>
 
@@ -376,58 +377,69 @@ function loadReservations(productId, rowData) {
         </div>
     </script>
 
-   <script id="batchDetailTemplate" type="text/x-template">
-    <div class="p-3 bg-light border-rounded">
-        <!-- Lotes -->
-        <h6><i class="fa fa-boxes mr-2"></i>Desglose de Lotes Disponibles</h6>
-        <table class="table table-sm table-bordered">
-            <thead><tr><th>Lote</th><th>Existencia</th><th>Caducidad</th><th>Estado</th><th>Acciones</th></tr></thead>
-            <tbody>
-                ${if(batches && batches.length)}
-                    ${for(batch of batches)}
-                        <tr>
-                            <td>${batch.batchNumber}</td>
-                            <td>${batch.currentQuantity}</td>
-                            <td>${batch.expiryDateFormatted}</td>
-                            <td><span class="badge ${batch.statusColor}">${batch.statusText}</span></td>
-                            <td>
-                                <!-- 🔥 CORREGIDO: Usar botón con ambos IDs -->
-                                <button type="button" 
-                                        data-product-id="${id}" 
-                                        data-batch-id="${batch.id}"
-                                        title="Agregar entrada a este lote"
-                                        class="btn btn-sm btn-outline-success btn-in-batch">
-                                    <i class="fa fa-inbox-in"></i>
-                                </button>
-                            </td>
-                        </tr>
-                    ${/for}
-                ${else}
-                    <tr><td colspan="5">No hay lotes</td></tr>
-                ${/if}
-            </tbody>
-        </table>
+    <script id="batchDetailTemplate" type="text/x-template">
+        <div class="p-3 bg-light border-rounded">
+            <!-- Lotes -->
+            <h6><i class="fa fa-boxes mr-2"></i>Desglose de Lotes Disponibles</h6>
+            <table class="table table-sm table-bordered">
+                <thead>
+                    <tr>
+                        <th>Lote</th>
+                        <th>Existencia</th>
+                        <th>Caducidad</th>
+                        <th>Estado</th>
+                        @if (!isSalesManager)
+                        {
+                            <th>Acciones</th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    ${if(batches && batches.length)}
+                        ${for(batch of batches)}
+                            <tr>
+                                <td>${batch.batchNumber}</td>
+                                <td>${batch.currentQuantity}</td>
+                                <td>${batch.expiryDateFormatted}</td>
+                                <td><span class="badge ${batch.statusColor}">${batch.statusText}</span></td>
+                                @if (!isSalesManager)
+                                {
+                                    <td>
+                                        <button type="button" 
+                                                data-product-id="${id}" 
+                                                data-batch-id="${batch.id}"
+                                                title="Agregar entrada a este lote"
+                                                class="btn btn-sm btn-outline-success btn-in-batch">
+                                            <i class="fa fa-inbox-in"></i>
+                                        </button>
+                                    </td>
+                                }
+                            </tr>
+                        ${/for}
+                    ${else}
+                        <tr><td colspan="@(isSalesManager ? "4" : "5")">No hay lotes</td></tr>
+                    ${/if}
+                </tbody>
+            </table>
 
-        <!-- Apartados -->
-        <h6 class="mt-3"><i class="fa fa-tag mr-2"></i>Apartados por Cliente</h6>
-        <table class="table table-sm table-bordered">
-            <thead><tr><th>Cliente</th><th>Apartado</th><th>Usado</th><th>Disponible</th><th>Vence</th><th>Estado</th><th>Acciones</th></tr></thead>
-            <tbody id="reservationsBody_${id}"><tr><td colspan="7">Cargando...</td></tr></tbody>
-        </table>
-    </div>
-</script>
-<script id="reservedTemplate" type="text/x-template">
-    <div>
-        ${if(totalReserved > 0)}
-            <span style="font-size: 14px; padding: 6px 12px;">
-                <i class="fa fa-tag"></i> ${totalReserved}
-            </span>
-        ${else}
-            <span class="text-muted">-</span>
-        ${/if}
-    </div>
-</script>
+            <!-- Apartados -->
+            <h6 class="mt-3"><i class="fa fa-tag mr-2"></i>Apartados por Cliente</h6>
+            <table class="table table-sm table-bordered">
+                <thead><tr><th>Cliente</th><th>Apartado</th><th>Usado</th><th>Disponible</th><th>Vence</th><th>Estado</th><th>Acciones</th></tr></thead>
+                <tbody id="reservationsBody_${id}"><tr><td colspan="7">Cargando...</td></tr></tbody>
+            </table>
+        </div>
+    </script>
+
+    <script id="reservedTemplate" type="text/x-template">
+        <div>
+            ${if(totalReserved > 0)}
+                <span style="font-size: 14px; padding: 6px 12px;">
+                    <i class="fa fa-tag"></i> ${totalReserved}
+                </span>
+            ${else}
+                <span class="text-muted">-</span>
+            ${/if}
+        </div>
+    </script>
 }
-
-
-

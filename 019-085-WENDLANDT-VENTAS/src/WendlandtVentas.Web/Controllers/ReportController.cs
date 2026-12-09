@@ -87,7 +87,6 @@ namespace WendlandtVentas.Web.Controllers
 
             var products = ordersToProcess.SelectMany(c => c.OrderProducts).Distinct().ToList();
 
-
             if (filter.ProductId.Any())
             {
                 products = products.Where(c => filter.ProductId.Any(d => c.ProductPresentation.ProductId.Equals(d))).ToList();
@@ -99,22 +98,51 @@ namespace WendlandtVentas.Web.Controllers
             }
 
             var users = _userManager.Users.ToDictionary(c => c.Id, c => c.Name);
+
+            // 🔥 Definir la fecha de corte
+            var fechaCorte = new DateTime(2025, 12, 1);
+
             var pivotDataOrders = products.Select(c =>
             {
                 var qty = c.Order.Type == OrderType.Return ? -c.Quantity : c.Quantity;
 
-                //La lógica para calcular el total del producto se moverá en la siguiente historia y se hará uso del _logger
                 var price = c.Price != 0 ? c.Price : c.ProductPresentation.Price;
                 var totalProduct = !c.IsPresent ? qty * price : 0;
                 if (c.Order.Type == OrderType.Invoice)
                     if (totalProduct > 0)
                     {
-                        var baseAmount = totalProduct / 1.265M; //Formula anterior totalProduct / 1.265M * 0.8M;
-                        //var distribution = baseAmount * 0.3163M;
+                        var baseAmount = totalProduct / 1.265M;
                         var ieps = baseAmount * 0.265M;
-                        var iva = (baseAmount + ieps) * 0.16M; //Formula anterior (baseAmount + distribution + ieps) * 0.16M;
-                        totalProduct = baseAmount + ieps + iva; //Formula anterior baseAmount + distribution + ieps + iva;
+                        var iva = (baseAmount + ieps) * 0.16M;
+                        totalProduct = baseAmount + ieps + iva;
                     }
+
+                // 🔥 Lógica de Fecha de Reporte (Histórico vs Nuevo)
+                DateTime fechaReporte;
+
+                if (c.Order.CreatedAt >= fechaCorte && c.Order.DeliveryDate > DateTime.MinValue)
+                {
+                    fechaReporte = c.Order.DeliveryDate;
+                }
+                else
+                {
+                    fechaReporte = c.CreatedAt;
+                }
+
+                // 🔥 NUEVO: Obtener el nombre del usuario (Creador del pedido) de forma segura
+                string userName = "Usuario eliminado";
+                if (users.TryGetValue(c.Order.UserId, out var uName))
+                {
+                    userName = uName;
+                }
+
+                // 🔥 NUEVO: Obtener el nombre del vendedor (Asignado al cliente) de forma segura
+                string sellerName = "Sin asignar";
+                var sellerId = c.Order.Client?.SellerId;
+                if (!string.IsNullOrEmpty(sellerId) && users.TryGetValue(sellerId, out var sName))
+                {
+                    sellerName = sName;
+                }
 
                 return new PivotDataOrderModel
                 {
@@ -131,9 +159,15 @@ namespace WendlandtVentas.Web.Controllers
                     Type = c.Order.Type.Humanize(),
                     PresentationId = c.ProductPresentation.PresentationId,
                     Presentation = c.ProductPresentation.Presentation.Name,
-                    CreationDate = $"{c.CreatedAt.AddHours(-8):dd MMM yyyy}",
-                    Month = c.CreatedAt.AddHours(-8).Month,
-                    User = users.FirstOrDefault(d => d.Key.Equals(c.Order.UserId)).Value,
+
+                    // Fecha calculada
+                    CreationDate = $"{fechaReporte.AddHours(-8):dd MMM yyyy}",
+                    Month = fechaReporte.AddHours(-8).Month,
+
+                    // 🔥 NUEVO: Asignamos los nombres calculados
+                    User = userName,
+                    Seller = sellerName,
+
                     Liters = c.ProductPresentation.Presentation.Liters * qty,
                     LitersPresentation = c.ProductPresentation.Presentation.Liters
                 };
