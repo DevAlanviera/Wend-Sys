@@ -27,7 +27,7 @@ using static Org.BouncyCastle.Math.EC.ECCurve;
 
 namespace WendlandtVentas.Web.Controllers
 {
-    [Authorize(Roles = "Administrator, AdministratorCommercial, Storekeeper, Billing, BillingAssistant")]
+    [Authorize(Roles = "Administrator, AdministratorCommercial, Storekeeper, Billing, BillingAssistant, SalesManager")]
     public class ProductController : Controller
     {
         private readonly CacheService _cacheService;
